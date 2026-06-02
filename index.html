@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Трекер закрытия месяца</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f5f5f0;color:#1a1a1a;min-height:100vh}
+.app{max-width:1100px;margin:0 auto;padding:1.5rem 1rem}
+
+/* TOP BAR */
+.top-bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:1.25rem;flex-wrap:wrap;gap:10px}
+.title{font-size:18px;font-weight:600}
+.top-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.top-controls select,.top-controls input[type=number]{font-size:13px;padding:5px 9px;border-radius:8px;border:1px solid #d0cfc7;background:#fff;color:#1a1a1a}
+.top-controls input[type=number]{width:60px}
+.top-controls label{font-size:13px;color:#666}
+.btn{font-size:13px;padding:5px 14px;border-radius:8px;border:1px solid #d0cfc7;background:#fff;color:#1a1a1a;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.btn:hover{background:#f0efe8}
+.btn.primary{background:#1a4fa0;color:#fff;border-color:#1a4fa0}
+.btn.primary:hover{background:#15408a}
+
+/* TABS */
+.tabs{display:flex;gap:0;margin-bottom:1.25rem;background:#fff;border-radius:10px;border:1px solid #e0dfd7;overflow:hidden;width:fit-content}
+.tab{font-size:13px;padding:7px 18px;border:none;background:none;cursor:pointer;color:#666;border-right:1px solid #e0dfd7}
+.tab:last-child{border-right:none}
+.tab.active{background:#1a4fa0;color:#fff;font-weight:500}
+
+/* STATS */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:1.25rem}
+.stat{background:#fff;border-radius:10px;padding:10px 14px;border:1px solid #e0dfd7}
+.stat-label{font-size:11px;color:#888;margin-bottom:3px}
+.stat-val{font-size:20px;font-weight:600}
+.stat-val.ok{color:#3B6D11}.stat-val.warn{color:#BA7517}.stat-val.err{color:#A32D2D}
+.prog-wrap{margin-bottom:1.25rem}
+.prog-bar{height:7px;background:#e0dfd7;border-radius:4px;overflow:hidden}
+.prog-fill{height:100%;border-radius:4px;background:#3B6D11;transition:width .4s}
+.prog-label{font-size:12px;color:#888;margin-top:4px;text-align:right}
+
+/* ADD FORM */
+.panel{background:#fff;border-radius:12px;padding:1rem 1.25rem;margin-bottom:1.25rem;border:1px solid #e0dfd7}
+.panel h3{font-size:14px;font-weight:600;margin-bottom:.75rem}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.form-grid input,.form-grid select{font-size:13px;padding:6px 9px;border-radius:8px;border:1px solid #d0cfc7;background:#fff;color:#1a1a1a;width:100%}
+.form-grid input:focus,.form-grid select:focus{outline:none;border-color:#1a4fa0}
+.form-grid .full{grid-column:1/-1}
+.form-actions{display:flex;gap:8px;margin-top:10px;justify-content:flex-end}
+
+/* ── GANTT ── */
+.gantt-wrap{background:#fff;border-radius:12px;border:1px solid #e0dfd7;overflow:hidden}
+.gantt-scroll{overflow-x:auto}
+.gantt-table{border-collapse:collapse;min-width:100%}
+
+/* frozen left column */
+.gantt-table th.left,.gantt-table td.left{
+  position:sticky;left:0;z-index:2;background:#fff;
+  min-width:220px;max-width:220px;width:220px;
+  padding:0 10px;border-right:2px solid #e0dfd7;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+.gantt-table thead th.left{background:#fafaf7;z-index:3}
+
+/* header row */
+.gantt-table thead tr{background:#fafaf7}
+.gantt-table thead th{font-size:11px;font-weight:600;color:#888;text-align:center;padding:8px 4px;border-bottom:1px solid #e0dfd7;min-width:48px}
+.gantt-table thead th.today-col{background:#fff3cd;color:#92600a}
+
+/* body rows */
+.gantt-table tbody tr{border-bottom:1px solid #f0efe8}
+.gantt-table tbody tr:hover{background:#fafaf7}
+.gantt-table tbody tr:hover td.left{background:#fafaf7}
+.gantt-table tbody td{padding:5px 4px;text-align:center;vertical-align:middle}
+.gantt-table tbody td.left{padding:7px 10px;text-align:left}
+
+/* row info inside left cell */
+.row-name{font-size:13px;font-weight:500;color:#1a1a1a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-sub{font-size:11px;color:#aaa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-area{display:inline-block;font-size:10px;padding:1px 6px;border-radius:8px;background:#f0efe8;color:#666;margin-bottom:2px;white-space:nowrap}
+
+/* bar cell */
+.bar-cell{padding:4px 3px}
+.bar{height:20px;border-radius:4px;width:100%;display:flex;align-items:center;justify-content:center;font-size:0;cursor:pointer;transition:opacity .15s}
+.bar:hover{opacity:.8}
+.bar.done{background:#639922}
+.bar.prog{background:#BA7517}
+.bar.late{background:#E24B4A}
+.bar.pending{background:#d0cfd7}
+
+/* dot for non-bar days */
+.day-dot{width:8px;height:8px;border-radius:50%;background:#e0dfd7;display:inline-block}
+.today-col .day-dot{background:#ffc107}
+
+/* row actions */
+.row-actions{display:flex;gap:4px;align-items:center;flex-shrink:0}
+.icon-btn{font-size:13px;color:#ccc;background:none;border:none;cursor:pointer;padding:2px 4px;border-radius:5px;transition:all .15s}
+.icon-btn:hover{color:#1a4fa0;background:#dbeafe}
+.icon-btn.del:hover{color:#a32d2d;background:#fcebeb}
+
+/* legend */
+.legend{display:flex;gap:14px;font-size:12px;color:#888;margin-bottom:1rem;flex-wrap:wrap}
+.leg{display:flex;align-items:center;gap:5px}
+.dot{width:9px;height:9px;border-radius:50%}
+
+/* ── CHECKLIST VIEW ── */
+.day-block{background:#fff;border-radius:12px;border:1px solid #e0dfd7;margin-bottom:.75rem;overflow:hidden}
+.day-header{display:flex;align-items:center;gap:10px;padding:10px 14px;cursor:pointer;user-select:none;background:#fafaf7}
+.day-header:hover{background:#f0efe8}
+.day-lbl{font-size:13px;font-weight:600;min-width:54px;color:#444}
+.day-pbar{flex:1;height:5px;background:#e0dfd7;border-radius:3px;overflow:hidden}
+.day-pbar-fill{height:100%;border-radius:3px;transition:width .3s}
+.day-cnt{font-size:12px;color:#888;min-width:64px;text-align:right}
+.tasks-list{list-style:none;padding:0}
+.task-row{display:flex;align-items:flex-start;gap:10px;padding:10px 14px;border-top:1px solid #f0efe8}
+.status-btn{width:24px;height:24px;min-width:24px;border-radius:50%;border:2px solid #ccc;background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;flex-shrink:0;margin-top:2px}
+.task-info{flex:1;min-width:0}
+.task-top{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;margin-bottom:3px}
+.task-area-tag{font-size:11px;padding:2px 8px;border-radius:10px;background:#f0efe8;color:#666;white-space:nowrap}
+.task-name{font-size:13px;font-weight:500;flex:1;min-width:100px}
+.task-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.task-owner{font-size:12px;color:#888}
+.task-dl{font-size:12px;color:#aaa}
+.status-badge{font-size:11px;padding:2px 8px;border-radius:10px}
+.comment-text{font-size:12px;color:#666;background:#f5f5f0;padding:5px 10px;border-radius:6px;border-left:3px solid #d0cfc7;margin-top:5px;display:flex;justify-content:space-between;gap:6px}
+.del-comment-btn{font-size:11px;color:#ccc;background:none;border:none;cursor:pointer}
+.del-comment-btn:hover{color:#a32d2d}
+.comment-input-row{display:flex;gap:6px;margin-top:6px}
+.comment-input-row input{flex:1;font-size:12px;padding:5px 9px;border-radius:8px;border:1px solid #d0cfc7;background:#fff;color:#1a1a1a}
+.sm-btn{font-size:12px;padding:4px 11px;border-radius:8px;border:1px solid #d0cfc7;background:#fff;cursor:pointer}
+.sm-btn:hover{background:#f0efe8}
+.sm-btn.save-c{background:#1a4fa0;color:#fff;border-color:#1a4fa0}
+.add-comment-btn{font-size:11px;color:#aaa;background:none;border:none;cursor:pointer;padding:3px 0;text-decoration:underline;margin-top:3px;display:block}
+.task-actions{display:flex;flex-direction:column;gap:4px;flex-shrink:0}
+
+/* MODAL */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:100}
+.modal{background:#fff;border-radius:14px;padding:1.5rem;width:100%;max-width:440px;box-shadow:0 8px 32px rgba(0,0,0,.15)}
+.modal h3{font-size:16px;font-weight:600;margin-bottom:1rem}
+.modal-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.modal-grid input,.modal-grid select{font-size:13px;padding:6px 9px;border-radius:8px;border:1px solid #d0cfc7;background:#fff;color:#1a1a1a;width:100%}
+.modal-grid input:focus,.modal-grid select:focus{outline:none;border-color:#1a4fa0}
+.modal-grid .full{grid-column:1/-1}
+.modal-actions{display:flex;gap:8px;margin-top:1rem;justify-content:flex-end}
+
+/* tooltip */
+.gantt-tooltip{position:fixed;background:#1a1a1a;color:#fff;font-size:12px;padding:8px 12px;border-radius:8px;pointer-events:none;z-index:200;display:none;max-width:260px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="app">
+
+<div class="top-bar">
+  <span class="title">📊 Трекер закрытия месяца</span>
+  <div class="top-controls">
+    <select id="monthSel">
+      <option>Май 2026</option><option selected>Июнь 2026</option>
+      <option>Июль 2026</option><option>Август 2026</option>
+    </select>
+    <label>Дней:</label>
+    <input type="number" id="maxDays" min="5" max="20" value="12"/>
+    <button class="btn primary" id="toggleAddBtn">+ Добавить задачу</button>
+  </div>
+</div>
+
+<div id="addPanel" style="display:none">
+  <div class="panel">
+    <h3>Новая задача</h3>
+    <div class="form-grid">
+      <input id="nName" placeholder="Название задачи" class="full"/>
+      <input id="nOwner" placeholder="Ответственный"/>
+      <input id="nArea" placeholder="Участок / отдел"/>
+      <select id="nDay"><option value="">День закрытия</option></select>
+      <input id="nDl" placeholder="Дедлайн, напр. 14:00"/>
+    </div>
+    <div class="form-actions">
+      <button class="btn" id="cancelAddBtn">Отмена</button>
+      <button class="btn primary" id="saveAddBtn">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<div class="stats" id="stats"></div>
+<div class="prog-wrap">
+  <div class="prog-bar"><div class="prog-fill" id="progFill" style="width:0%"></div></div>
+  <div class="prog-label" id="progLabel">0%</div>
+</div>
+
+<div class="tabs">
+  <button class="tab active" data-view="gantt">📅 Диаграмма Ганта</button>
+  <button class="tab" data-view="list">☑️ Чеклист</button>
+</div>
+
+<div class="legend">
+  <span class="leg"><span class="dot" style="background:#639922"></span>Готово</span>
+  <span class="leg"><span class="dot" style="background:#BA7517"></span>В работе</span>
+  <span class="leg"><span class="dot" style="background:#E24B4A"></span>Просрочено</span>
+  <span class="leg"><span class="dot" style="background:#d0cfd7"></span>Не начато</span>
+</div>
+
+<div id="ganttView"></div>
+<div id="listView" style="display:none"></div>
+
+<!-- Edit Modal -->
+<div class="modal-overlay" id="editModal" style="display:none">
+  <div class="modal">
+    <h3>✏️ Редактировать задачу</h3>
+    <div class="modal-grid">
+      <input id="eName" placeholder="Название задачи" class="full"/>
+      <input id="eOwner" placeholder="Ответственный"/>
+      <input id="eArea" placeholder="Участок / отдел"/>
+      <select id="eDay"></select>
+      <input id="eDl" placeholder="Дедлайн, напр. 14:00"/>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="cancelEditBtn">Отмена</button>
+      <button class="btn primary" id="saveEditBtn">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<div class="gantt-tooltip" id="tooltip"></div>
+
+<script>
+const DEFAULTS=[
+  {day:1,area:"Выручка",owner:"Бухгалтер по выручке",name:"Выручка / POS / касса / банк",dl:"12:00"},
+  {day:1,area:"Казначейство",owner:"Казначейство",name:"Банковские выписки",dl:"14:00"},
+  {day:1,area:"Операции",owner:"Рестораны",name:"Подтверждение дневных продаж",dl:"16:00"},
+  {day:2,area:"Цепочка поставок",owner:"Менеджер SC",name:"Закрытие склада",dl:"12:00"},
+  {day:2,area:"Операции",owner:"Ресторанные операции",name:"Списания / отходы",dl:"15:00"},
+  {day:2,area:"Контроль затрат",owner:"FP&A",name:"Предварительная себестоимость",dl:"18:00"},
+  {day:3,area:"Закупки",owner:"Руководитель закупок",name:"Акты и инвойсы",dl:"12:00"},
+  {day:3,area:"Кредиторка",owner:"Бухгалтер КЗ",name:"Сверка кредиторской задолженности",dl:"16:00"},
+  {day:3,area:"Цепочка поставок",owner:"Склад",name:"Остатки запасов",dl:"18:00"},
+  {day:4,area:"HR",owner:"HRD",name:"Табели учёта рабочего времени",dl:"12:00"},
+  {day:4,area:"Зарплата",owner:"Расчёт зарплаты",name:"Начисление зарплаты",dl:"15:00"},
+  {day:4,area:"Бухгалтерия",owner:"Бухгалтерия",name:"Повторяющиеся начисления",dl:"18:00"},
+  {day:5,area:"Налоги",owner:"Налоговый бухгалтер",name:"Налоговые начисления",dl:"12:00"},
+  {day:5,area:"Кредиторка",owner:"Бухгалтер КЗ",name:"Анализ кредиторской задолженности",dl:"15:00"},
+  {day:5,area:"Дебиторка",owner:"Бухгалтер ДЗ",name:"Анализ дебиторской задолженности",dl:"18:00"},
+  {day:6,area:"FP&A",owner:"FP&A",name:"Предварительный P&L",dl:"12:00"},
+  {day:6,area:"Бухгалтерия",owner:"Главный бухгалтер",name:"Проверка ОСВ",dl:"16:00"},
+  {day:6,area:"Казначейство",owner:"Казначейство",name:"Позиция по денежным средствам",dl:"18:00"},
+  {day:7,area:"FP&A",owner:"FP&A",name:"EBITDA мост",dl:"12:00"},
+  {day:7,area:"FP&A",owner:"FP&A",name:"Факт vs Бюджет",dl:"15:00"},
+  {day:7,area:"FP&A",owner:"Финансовый директор",name:"Управленческий обзор",dl:"18:00"},
+  {day:8,area:"Закупки",owner:"Закупки",name:"Работа с недостающими документами",dl:"12:00"},
+  {day:8,area:"Кредиторка",owner:"Бухгалтер КЗ",name:"Дополнительные начисления",dl:"16:00"},
+  {day:8,area:"Бухгалтерия",owner:"Бухгалтерия",name:"Исправления и корректировки",dl:"18:00"},
+  {day:9,area:"FP&A",owner:"FP&A",name:"P&L по ресторанам",dl:"12:00"},
+  {day:9,area:"Контроль затрат",owner:"Контроль затрат",name:"Анализ отклонений по продуктам",dl:"16:00"},
+  {day:9,area:"HR",owner:"HR",name:"Анализ затрат на персонал",dl:"18:00"},
+  {day:10,area:"Казначейство",owner:"Казначейство",name:"Итоговый отчёт о движении средств",dl:"12:00"},
+  {day:10,area:"Кредиторка",owner:"Бухгалтер КЗ",name:"Сверка с поставщиками",dl:"15:00"},
+  {day:10,area:"Дебиторка",owner:"Бухгалтер ДЗ",name:"Сверка с клиентами",dl:"18:00"},
+  {day:11,area:"Бухгалтерия",owner:"Главный бухгалтер",name:"Итоговая проверка учёта",dl:"12:00"},
+  {day:11,area:"FP&A",owner:"FP&A",name:"Итоговый управленческий пакет",dl:"16:00"},
+  {day:11,area:"FP&A",owner:"Финансовый директор",name:"Итоговые комментарии",dl:"18:00"},
+  {day:12,area:"FP&A",owner:"Финансовый директор",name:"Окончательное утверждение закрытия",dl:"12:00"},
+  {day:12,area:"FP&A",owner:"ФД",name:"Рассылка итоговой отчётности",dl:"15:00"},
+  {day:12,area:"Все отделы",owner:"Все ответственные",name:"Ретроспектива закрытия",dl:"18:00"},
+];
+
+const KEY="close_tracker_v3";
+function load(){try{const s=localStorage.getItem(KEY);if(s)return JSON.parse(s);}catch(e){}return null;}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify({tasks,maxDays}));}catch(e){}}
+
+let saved=load(),tasks,maxDays,nextId;
+if(saved){tasks=saved.tasks;maxDays=saved.maxDays||12;nextId=Math.max(...tasks.map(t=>t.id),0)+1;document.getElementById("maxDays").value=maxDays;}
+else{tasks=DEFAULTS.map((t,i)=>({...t,id:i,status:"pending",comments:[]}));maxDays=12;nextId=tasks.length;}
+
+let currentView="gantt",openInputs={},collapsed={},editingId=null;
+
+const SC={done:"#639922",prog:"#BA7517",late:"#E24B4A",pending:"#d0cfd7"};
+const SI={done:"✓",prog:"…",late:"!",pending:""};
+const SL={done:"Готово",prog:"В работе",late:"Просрочено",pending:"Не начато"};
+const NS=s=>({pending:"prog",prog:"done",done:"late",late:"pending"}[s]);
+
+function vis(){return tasks.filter(t=>t.day<=maxDays);}
+function calcStats(){
+  const l=vis(),tot=l.length,done=l.filter(t=>t.status==="done").length,
+        late=l.filter(t=>t.status==="late").length,prog=l.filter(t=>t.status==="prog").length;
+  return{tot,done,late,prog,pct:tot?Math.round(done/tot*100):0};
+}
+function renderStats(){
+  const{tot,done,late,prog,pct}=calcStats();
+  document.getElementById("stats").innerHTML=`
+    <div class="stat"><div class="stat-label">Всего задач</div><div class="stat-val">${tot}</div></div>
+    <div class="stat"><div class="stat-label">Закрыто</div><div class="stat-val ok">${done}</div></div>
+    <div class="stat"><div class="stat-label">В работе</div><div class="stat-val warn">${prog}</div></div>
+    <div class="stat"><div class="stat-label">Просрочено</div><div class="stat-val err">${late}</div></div>`;
+  document.getElementById("progFill").style.width=pct+"%";
+  document.getElementById("progLabel").textContent=pct+"% завершено";
+}
+function fillDaySelect(id,val){
+  const s=document.getElementById(id);s.innerHTML=`<option value="">День закрытия</option>`;
+  for(let d=1;d<=maxDays;d++)s.innerHTML+=`<option value="${d}"${d==val?" selected":""}>День ${d}</option>`;
+}
+
+/* ── GANTT ── */
+function renderGantt(){
+  const el=document.getElementById("ganttView");
+  const list=vis().sort((a,b)=>a.day-b.day||a.dl.localeCompare(b.dl));
+  const days=Array.from({length:maxDays},(_,i)=>i+1);
+
+  let html=`<div class="gantt-wrap"><div class="gantt-scroll"><table class="gantt-table"><thead><tr>
+    <th class="left">Задача</th>`;
+  days.forEach(d=>{
+    html+=`<th class="${d===maxDays?"today-col":""}">Д${d}</th>`;
+  });
+  html+=`<th style="min-width:64px">Статус</th></tr></thead><tbody>`;
+
+  list.forEach(t=>{
+    const sc=SC[t.status];
+    html+=`<tr>
+      <td class="left">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:4px">
+          <div style="min-width:0;flex:1">
+            <div class="row-area">${t.area}</div>
+            <div class="row-name">${t.name}</div>
+            <div class="row-sub">👤 ${t.owner} &nbsp;🕐 ${t.dl}</div>
+          </div>
+          <div class="row-actions">
+            <button class="icon-btn" data-edit="${t.id}" title="Редактировать">✏️</button>
+            <button class="icon-btn del" data-del="${t.id}" title="Удалить">🗑</button>
+          </div>
+        </div>
+      </td>`;
+
+    days.forEach(d=>{
+      if(d===t.day){
+        html+=`<td class="bar-cell${d===maxDays?" today-col":""}">
+          <div class="bar ${t.status}" data-id="${t.id}"
+            data-tip="${t.name}&#10;Ответственный: ${t.owner}&#10;Дедлайн: ${t.dl}&#10;Статус: ${SL[t.status]}${t.comments.length?" &#10;💬 "+t.comments.join(" | "):""}"
+            style="background:${sc}" title=""></div>
+        </td>`;
+      } else {
+        html+=`<td class="${d===maxDays?"today-col":""}"><span class="day-dot"></span></td>`;
+      }
+    });
+
+    html+=`<td style="text-align:center">
+      <span class="status-badge" style="background:${sc}22;color:${sc};font-size:11px;padding:2px 8px;border-radius:10px">${SL[t.status]}</span>
+    </td></tr>`;
+  });
+
+  html+=`</tbody></table></div></div>`;
+  el.innerHTML=html;
+
+  /* bar click → next status */
+  el.querySelectorAll(".bar[data-id]").forEach(bar=>{
+    bar.addEventListener("click",e=>{
+      e.stopPropagation();
+      const t=tasks.find(x=>x.id===+bar.dataset.id);
+      if(t){t.status=NS(t.status);persist();render();}
+    });
+    bar.addEventListener("mouseenter",e=>{
+      const tip=document.getElementById("tooltip");
+      tip.style.display="block";
+      tip.innerHTML=bar.dataset.tip.replace(/&#10;/g,"<br>");
+    });
+    bar.addEventListener("mousemove",e=>{
+      const tip=document.getElementById("tooltip");
+      tip.style.left=(e.clientX+14)+"px";
+      tip.style.top=(e.clientY+14)+"px";
+    });
+    bar.addEventListener("mouseleave",()=>{document.getElementById("tooltip").style.display="none";});
+  });
+  el.querySelectorAll("[data-edit]").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();openEditModal(+b.dataset.edit);}));
+  el.querySelectorAll("[data-del]").forEach(b=>b.addEventListener("click",e=>{
+    e.stopPropagation();
+    const t=tasks.find(x=>x.id===+b.dataset.del);
+    if(confirm(`Удалить «${t?t.name:""}»?`)){tasks=tasks.filter(x=>x.id!==+b.dataset.del);persist();render();}
+  }));
+}
+
+/* ── CHECKLIST ── */
+function renderList(){
+  const el=document.getElementById("listView");
+  const list=vis().sort((a,b)=>a.day-b.day||a.dl.localeCompare(b.dl));
+  const byDay={};list.forEach(t=>{if(!byDay[t.day])byDay[t.day]=[];byDay[t.day].push(t);});
+  const days=[...new Set(list.map(t=>t.day))].sort((a,b)=>a-b);
+  el.innerHTML="";
+  if(!days.length){el.innerHTML=`<p style="color:#aaa;font-size:14px;text-align:center;padding:2rem">Нет задач</p>`;return;}
+
+  days.forEach(day=>{
+    const dt=byDay[day],all=vis().filter(t=>t.day===day);
+    const dc=all.filter(t=>t.status==="done").length;
+    const pct=Math.round(dc/all.length*100);
+    const haslate=all.some(t=>t.status==="late"),alldone=all.every(t=>t.status==="done"),hasprog=all.some(t=>["prog","done"].includes(t.status));
+    const col=haslate?"#E24B4A":alldone?"#639922":hasprog?"#BA7517":"#aaaaaa";
+    const isOpen=!collapsed[day];
+    const block=document.createElement("div");block.className="day-block";
+    const hdr=document.createElement("div");hdr.className="day-header";
+    hdr.innerHTML=`<span class="day-lbl">День ${day}</span>
+      <div class="day-pbar"><div class="day-pbar-fill" style="width:${pct}%;background:${col}"></div></div>
+      <span class="day-cnt">${dc}/${all.length} ${isOpen?"▲":"▼"}</span>`;
+    hdr.addEventListener("click",()=>{collapsed[day]=isOpen;renderList();});
+    block.appendChild(hdr);
+    if(isOpen){
+      const ul=document.createElement("ul");ul.className="tasks-list";
+      dt.forEach(t=>{
+        const li=document.createElement("li");li.className="task-row";
+        const sc=SC[t.status],si=SI[t.status];
+        const showInput=openInputs[t.id];
+        const commHtml=t.comments.map((c,ci)=>`<div class="comment-text"><span>💬 ${c}</span><button class="del-comment-btn" data-cid="${ci}" data-tid="${t.id}">✕</button></div>`).join("");
+        li.innerHTML=`
+          <button class="status-btn" data-id="${t.id}" style="border-color:${sc};color:${sc}">${si}</button>
+          <div class="task-info">
+            <div class="task-top">
+              <span class="task-area-tag">${t.area}</span>
+              <span class="task-name" style="${t.status==="done"?"text-decoration:line-through;color:#aaa;font-weight:400":""}">${t.name}</span>
+            </div>
+            <div class="task-meta">
+              <span class="task-owner">👤 ${t.owner}</span>
+              <span class="task-dl">🕐 до ${t.dl}</span>
+              <span class="status-badge" style="background:${sc}22;color:${sc}">${SL[t.status]}</span>
+            </div>
+            <div>${commHtml}
+              ${showInput
+                ?`<div class="comment-input-row"><input id="inp-${t.id}" type="text" placeholder="Комментарий..."/>
+                   <button class="sm-btn save-c" data-save="${t.id}">Сохранить</button>
+                   <button class="sm-btn" data-cancel="${t.id}">Отмена</button></div>`
+                :`<button class="add-comment-btn" data-open="${t.id}">+ комментарий</button>`}
+            </div>
+          </div>
+          <div class="task-actions">
+            <button class="icon-btn" data-edit="${t.id}" title="Редактировать">✏️</button>
+            <button class="icon-btn del" data-del="${t.id}" title="Удалить">🗑</button>
+          </div>`;
+        ul.appendChild(li);
+      });
+      block.appendChild(ul);
+    }
+    el.appendChild(block);
+  });
+
+  el.querySelectorAll(".status-btn").forEach(b=>b.addEventListener("click",e=>{
+    e.stopPropagation();const t=tasks.find(x=>x.id===+b.dataset.id);
+    if(t){t.status=NS(t.status);persist();renderStats();renderList();}
+  }));
+  el.querySelectorAll("[data-open]").forEach(b=>b.addEventListener("click",()=>{openInputs[+b.dataset.open]=true;renderList();}));
+  el.querySelectorAll("[data-cancel]").forEach(b=>b.addEventListener("click",()=>{delete openInputs[+b.dataset.cancel];renderList();}));
+  el.querySelectorAll("[data-save]").forEach(b=>b.addEventListener("click",()=>{
+    const id=+b.dataset.save,val=document.getElementById(`inp-${id}`)?.value?.trim();
+    const t=tasks.find(x=>x.id===id);if(t&&val)t.comments.push(val);
+    delete openInputs[id];persist();renderList();
+  }));
+  el.querySelectorAll(".del-comment-btn").forEach(b=>b.addEventListener("click",e=>{
+    e.stopPropagation();const t=tasks.find(x=>x.id===+b.dataset.tid);
+    if(t){t.comments.splice(+b.dataset.cid,1);persist();renderList();}
+  }));
+  el.querySelectorAll("[data-edit]").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();openEditModal(+b.dataset.edit);}));
+  el.querySelectorAll("[data-del]").forEach(b=>b.addEventListener("click",e=>{
+    e.stopPropagation();const t=tasks.find(x=>x.id===+b.dataset.del);
+    if(confirm(`Удалить «${t?t.name:""}»?`)){tasks=tasks.filter(x=>x.id!==+b.dataset.del);persist();render();}
+  }));
+}
+
+function render(){
+  renderStats();
+  if(currentView==="gantt"){renderGantt();}else{renderList();}
+}
+
+/* edit modal */
+function openEditModal(id){
+  editingId=id;const t=tasks.find(x=>x.id===id);if(!t)return;
+  document.getElementById("eName").value=t.name;
+  document.getElementById("eOwner").value=t.owner;
+  document.getElementById("eArea").value=t.area;
+  document.getElementById("eDl").value=t.dl;
+  fillDaySelect("eDay",t.day);
+  document.getElementById("editModal").style.display="flex";
+}
+document.getElementById("cancelEditBtn").addEventListener("click",()=>{document.getElementById("editModal").style.display="none";editingId=null;});
+document.getElementById("editModal").addEventListener("click",function(e){if(e.target===this){this.style.display="none";editingId=null;}});
+document.getElementById("saveEditBtn").addEventListener("click",()=>{
+  if(editingId===null)return;
+  const t=tasks.find(x=>x.id===editingId);if(!t)return;
+  const name=document.getElementById("eName").value.trim();
+  const owner=document.getElementById("eOwner").value.trim();
+  const area=document.getElementById("eArea").value.trim();
+  const day=parseInt(document.getElementById("eDay").value);
+  const dl=document.getElementById("eDl").value.trim()||"18:00";
+  if(!name||!owner||!area||!day){alert("Заполните все поля");return;}
+  Object.assign(t,{name,owner,area,day,dl});
+  tasks.sort((a,b)=>a.day-b.day||a.dl.localeCompare(b.dl));
+  document.getElementById("editModal").style.display="none";editingId=null;persist();render();
+});
+
+/* tabs */
+document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{
+  currentView=b.dataset.view;
+  document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));b.classList.add("active");
+  document.getElementById("ganttView").style.display=currentView==="gantt"?"block":"none";
+  document.getElementById("listView").style.display=currentView==="list"?"block":"none";
+  render();
+}));
+
+document.getElementById("maxDays").addEventListener("change",function(){
+  const v=parseInt(this.value);if(v>=1&&v<=20){maxDays=v;persist();fillDaySelect("nDay","");render();}
+});
+document.getElementById("toggleAddBtn").addEventListener("click",()=>{
+  const p=document.getElementById("addPanel");p.style.display=p.style.display==="none"?"block":"none";
+});
+document.getElementById("cancelAddBtn").addEventListener("click",()=>{document.getElementById("addPanel").style.display="none";});
+document.getElementById("saveAddBtn").addEventListener("click",()=>{
+  const name=document.getElementById("nName").value.trim();
+  const owner=document.getElementById("nOwner").value.trim();
+  const area=document.getElementById("nArea").value.trim();
+  const day=parseInt(document.getElementById("nDay").value);
+  const dl=document.getElementById("nDl").value.trim()||"18:00";
+  if(!name||!owner||!area||!day){alert("Заполните все поля");return;}
+  tasks.push({id:nextId++,day,area,owner,name,dl,status:"pending",comments:[]});
+  tasks.sort((a,b)=>a.day-b.day||a.dl.localeCompare(b.dl));
+  ["nName","nOwner","nArea","nDl"].forEach(id=>document.getElementById(id).value="");
+  document.getElementById("nDay").value="";
+  document.getElementById("addPanel").style.display="none";
+  persist();render();
+});
+
+fillDaySelect("nDay","");
+render();
+</script>
+</body>
+</html>
