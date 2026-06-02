@@ -1,6 +1,11 @@
 """
-Запуск трекера закрытия месяца
+Запуск трекера закрытия месяца локально
 Использование: python run_tracker.py
+
+Для публикации на GitHub Pages:
+1. Откройте Settings репозитория -> Pages
+2. Build and deployment -> Branch: main, Folder: / (root)
+3. HTML файл будет доступен по: https://Dauranbek.github.io/close_tracker/
 """
 import http.server
 import webbrowser
@@ -31,7 +36,8 @@ def open_browser():
     webbrowser.open(f"http://localhost:{PORT}/{FILE}")
 
 print(f"Папка: {script_dir}")
-print(f"Трекер: http://localhost:{PORT}/{FILE}")
+print(f"Трекер (локально): http://localhost:{PORT}/{FILE}")
+print(f"Трекер (GitHub Pages): https://Dauranbek.github.io/close_tracker/")
 print("Нажмите Ctrl+C чтобы остановить\n")
 
 threading.Thread(target=open_browser, daemon=True).start()
