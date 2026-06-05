@@ -9,6 +9,22 @@
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f5f5f0;color:#1a1a1a;min-height:100vh}
 .app{max-width:1100px;margin:0 auto;padding:1.5rem 1rem}
 
+/* AUTH PANEL */
+.auth-panel{background:#fff;border-radius:12px;padding:1.5rem;margin-bottom:1.25rem;border:1px solid #e0dfd7;display:none}
+.auth-panel.show{display:block}
+.auth-panel h3{font-size:14px;font-weight:600;margin-bottom:1rem}
+.auth-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:1rem}
+.auth-grid input{font-size:13px;padding:8px 12px;border-radius:8px;border:1px solid #d0cfc7;background:#fff;color:#1a1a1a;width:100%}
+.auth-grid input:focus{outline:none;border-color:#1a4fa0}
+.auth-help{font-size:12px;color:#888;line-height:1.6;margin-bottom:1rem;background:#f5f5f0;padding:10px;border-radius:8px}
+.auth-help a{color:#1a4fa0;text-decoration:none}
+.auth-help a:hover{text-decoration:underline}
+.sync-status{font-size:12px;padding:8px 12px;border-radius:8px;margin-bottom:1rem;display:none}
+.sync-status.show{display:block}
+.sync-status.success{background:#e8f5e9;color:#2e7d32;border:1px solid #c8e6c9}
+.sync-status.error{background:#ffebee;color:#c62828;border:1px solid #ffcdd2}
+.sync-status.loading{background:#e3f2fd;color:#1565c0;border:1px solid #bbdefb}
+
 /* TOP BAR */
 .top-bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:1.25rem;flex-wrap:wrap;gap:10px}
 .title{font-size:18px;font-weight:600}
@@ -20,6 +36,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 .btn:hover{background:#f0efe8}
 .btn.primary{background:#1a4fa0;color:#fff;border-color:#1a4fa0}
 .btn.primary:hover{background:#15408a}
+.btn.secondary{background:#666;color:#fff;border-color:#666}
+.btn.secondary:hover{background:#555}
 
 /* TABS */
 .tabs{display:flex;gap:0;margin-bottom:1.25rem;background:#fff;border-radius:10px;border:1px solid #e0dfd7;overflow:hidden;width:fit-content}
@@ -112,7 +130,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 .day-cnt{font-size:12px;color:#888;min-width:64px;text-align:right}
 .tasks-list{list-style:none;padding:0}
 .task-row{display:flex;align-items:flex-start;gap:10px;padding:10px 14px;border-top:1px solid #f0efe8}
-.status-btn{width:24px;height:24px;min-width:24px;border-radius:50%;border:2px solid #ccc;background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;flex-shrink:0;margin-top:2px}
+.status-btn{width:24px;height:24px;min-width:24px;border-radius:50%;border:2px solid #ccc;background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600}
 .task-info{flex:1;min-width:0}
 .task-top{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;margin-bottom:3px}
 .task-area-tag{font-size:11px;padding:2px 8px;border-radius:10px;background:#f0efe8;color:#666;white-space:nowrap}
@@ -149,6 +167,25 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 <body>
 <div class="app">
 
+<!-- AUTH PANEL -->
+<div class="auth-panel" id="authPanel">
+  <h3>🔐 Настройка синхронизации с GitHub</h3>
+  <div class="auth-grid">
+    <input id="ghToken" type="password" placeholder="GitHub Personal Access Token"/>
+    <input id="ghRepo" type="text" placeholder="owner/repo (напр. Dauranbek/close_tracker)"/>
+  </div>
+  <div class="auth-help">
+    <strong>Как получить токен:</strong><br/>
+    1. Перейдите на <a href="https://github.com/settings/tokens" target="_blank">GitHub Settings → Tokens</a><br/>
+    2. Создайте "Personal access token (classic)" с правами <code>repo</code> и <code>user</code><br/>
+    3. Скопируйте токен и вставьте выше<br/>
+    <strong>Примечание:</strong> Данные синхронизируются в файле <code>tasks.json</code> вашего репозитория
+  </div>
+  <div class="sync-status" id="syncStatus"></div>
+  <button class="btn primary" id="connectBtn">Подключить</button>
+  <button class="btn secondary" id="disconnectBtn" style="display:none">Отключить</button>
+</div>
+
 <div class="top-bar">
   <span class="title">📊 Трекер закрытия месяца</span>
   <div class="top-controls">
@@ -159,6 +196,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
     <label>Дней:</label>
     <input type="number" id="maxDays" min="5" max="20" value="12"/>
     <button class="btn primary" id="toggleAddBtn">+ Добавить задачу</button>
+    <button class="btn" id="settingsBtn" title="Настройки синхронизации">⚙️</button>
+    <button class="btn" id="syncBtn" title="Синхронизировать сейчас">🔄</button>
   </div>
 </div>
 
@@ -225,7 +264,7 @@ const DEFAULTS=[
   {day:1,area:"Выручка",owner:"Бухгалтер по выручке",name:"Выручка / POS / касса / банк",dl:"12:00"},
   {day:1,area:"Казначейство",owner:"Казначейство",name:"Банковские выписки",dl:"14:00"},
   {day:1,area:"Операции",owner:"Рестораны",name:"Подтверждение дневных продаж",dl:"16:00"},
-  {day:2,area:"Цепочка поставок",owner:"Менеджер SC",name:"Закрытие склада",dl:"12:00"},
+  {day:2,area:"Цепочка поставок",owner:"Мен��джер SC",name:"Закрытие склада",dl:"12:00"},
   {day:2,area:"Операции",owner:"Ресторанные операции",name:"Списания / отходы",dl:"15:00"},
   {day:2,area:"Контроль затрат",owner:"FP&A",name:"Предварительная себестоимость",dl:"18:00"},
   {day:3,area:"Закупки",owner:"Руководитель закупок",name:"Акты и инвойсы",dl:"12:00"},
@@ -260,13 +299,125 @@ const DEFAULTS=[
   {day:12,area:"Все отделы",owner:"Все ответственные",name:"Ретроспектива закрытия",dl:"18:00"},
 ];
 
-const KEY="close_tracker_v3";
-function load(){try{const s=localStorage.getItem(KEY);if(s)return JSON.parse(s);}catch(e){}return null;}
-function persist(){try{localStorage.setItem(KEY,JSON.stringify({tasks,maxDays}));}catch(e){}}
+/* ── GITHUB API INTEGRATION ── */
+const GITHUB_CONFIG_KEY="github_config";
+const LOCAL_DATA_KEY="close_tracker_v3_local";
+
+class GitHubSync{
+  constructor(){
+    this.token=localStorage.getItem(GITHUB_CONFIG_KEY+"_token");
+    this.repo=localStorage.getItem(GITHUB_CONFIG_KEY+"_repo");
+    this.fileSha=null;
+    this.isConnected=!!(this.token&&this.repo);
+  }
+
+  async loadRemote(){
+    if(!this.isConnected)return null;
+    try{
+      const[owner,repo]=this.repo.split("/");
+      const url=`https://api.github.com/repos/${owner}/${repo}/contents/tasks.json`;
+      const resp=await fetch(url,{headers:{"Authorization":`token ${this.token}`,"Accept":"application/vnd.github.v3+raw"}});
+      if(resp.status===404)return null;
+      if(!resp.ok)throw new Error(`GitHub API: ${resp.status}`);
+      const text=await resp.text();
+      const data=JSON.parse(text);
+      const resp2=await fetch(url,{headers:{"Authorization":`token ${this.token}`}});
+      if(resp2.ok){
+        const json=await resp2.json();
+        this.fileSha=json.sha;
+      }
+      return data;
+    }catch(e){
+      console.error("GitHubSync.loadRemote:",e);
+      return null;
+    }
+  }
+
+  async saveRemote(data){
+    if(!this.isConnected)return false;
+    try{
+      const[owner,repo]=this.repo.split("/");
+      const url=`https://api.github.com/repos/${owner}/${repo}/contents/tasks.json`;
+      const content=btoa(JSON.stringify(data,null,2));
+      const body={
+        message:`Update tasks from tracker (${new Date().toISOString()})`,
+        content,
+        sha:this.fileSha||undefined
+      };
+      const resp=await fetch(url,{
+        method:"PUT",
+        headers:{"Authorization":`token ${this.token}`,"Content-Type":"application/json"},
+        body:JSON.stringify(body)
+      });
+      if(!resp.ok){
+        const err=await resp.json();
+        throw new Error(err.message||`GitHub API: ${resp.status}`);
+      }
+      const json=await resp.json();
+      this.fileSha=json.content.sha;
+      return true;
+    }catch(e){
+      console.error("GitHubSync.saveRemote:",e);
+      return false;
+    }
+  }
+
+  connect(token,repo){
+    this.token=token;
+    this.repo=repo;
+    this.isConnected=true;
+    localStorage.setItem(GITHUB_CONFIG_KEY+"_token",token);
+    localStorage.setItem(GITHUB_CONFIG_KEY+"_repo",repo);
+  }
+
+  disconnect(){
+    this.token=null;
+    this.repo=null;
+    this.isConnected=false;
+    this.fileSha=null;
+    localStorage.removeItem(GITHUB_CONFIG_KEY+"_token");
+    localStorage.removeItem(GITHUB_CONFIG_KEY+"_repo");
+  }
+}
+
+const ghSync=new GitHubSync();
+
+function load(){
+  try{
+    const local=localStorage.getItem(LOCAL_DATA_KEY);
+    if(local)return JSON.parse(local);
+  }catch(e){}
+  return null;
+}
+
+function persist(){
+  try{
+    localStorage.setItem(LOCAL_DATA_KEY,JSON.stringify({tasks,maxDays}));
+    if(ghSync.isConnected){
+      updateSyncStatus("Синхронизация...",null,"loading");
+      ghSync.saveRemote({tasks,maxDays}).then(ok=>{
+        if(ok){
+          updateSyncStatus("✓ Синхронизировано",null,"success");
+          setTimeout(()=>hideSyncStatus(),3000);
+        }else{
+          updateSyncStatus("✗ Ошибка синхронизации",null,"error");
+        }
+      });
+    }
+  }catch(e){console.error("persist:",e);}
+}
 
 let saved=load(),tasks,maxDays,nextId;
-if(saved){tasks=saved.tasks;maxDays=saved.maxDays||12;nextId=Math.max(...tasks.map(t=>t.id),0)+1;document.getElementById("maxDays").value=maxDays;}
-else{tasks=DEFAULTS.map((t,i)=>({...t,id:i,status:"pending",comments:[]}));maxDays=12;nextId=tasks.length;}
+if(saved){
+  tasks=saved.tasks;
+  maxDays=saved.maxDays||12;
+  nextId=Math.max(...tasks.map(t=>t.id),0)+1;
+  document.getElementById("maxDays").value=maxDays;
+}else{
+  tasks=DEFAULTS.map((t,i)=>({...t,id:i,status:"pending",comments:[]}));
+  maxDays=12;
+  nextId=tasks.length;
+}
 
 let currentView="gantt",openInputs={},collapsed={},editingId=null;
 
@@ -517,6 +668,86 @@ document.getElementById("saveAddBtn").addEventListener("click",()=>{
   document.getElementById("addPanel").style.display="none";
   persist();render();
 });
+
+/* AUTH */
+function updateSyncStatus(text,err,type){
+  const el=document.getElementById("syncStatus");
+  el.textContent=text;
+  el.className="sync-status show "+type;
+}
+function hideSyncStatus(){
+  const el=document.getElementById("syncStatus");
+  el.classList.remove("show");
+}
+
+document.getElementById("settingsBtn").addEventListener("click",()=>{
+  const p=document.getElementById("authPanel");
+  p.classList.toggle("show");
+});
+
+document.getElementById("connectBtn").addEventListener("click",async()=>{
+  const token=document.getElementById("ghToken").value.trim();
+  const repo=document.getElementById("ghRepo").value.trim();
+  if(!token||!repo){alert("Заполните оба поля");return;}
+  
+  updateSyncStatus("Проверка подключения...",null,"loading");
+  ghSync.connect(token,repo);
+  const remote=await ghSync.loadRemote();
+  
+  if(remote){
+    tasks=remote.tasks;
+    maxDays=remote.maxDays||12;
+    nextId=Math.max(...tasks.map(t=>t.id),0)+1;
+    updateSyncStatus("✓ Подключено! Данные загружены",null,"success");
+    setTimeout(()=>hideSyncStatus(),3000);
+    document.getElementById("connectBtn").style.display="none";
+    document.getElementById("disconnectBtn").style.display="inline-flex";
+    document.getElementById("maxDays").value=maxDays;
+    persist();render();
+  }else{
+    updateSyncStatus("✗ Ошибка подключения. Проверьте токен и репозиторий",null,"error");
+    ghSync.disconnect();
+  }
+});
+
+document.getElementById("disconnectBtn").addEventListener("click",()=>{
+  if(confirm("Отключить синхронизацию?")){
+    ghSync.disconnect();
+    document.getElementById("connectBtn").style.display="inline-flex";
+    document.getElementById("disconnectBtn").style.display="none";
+    document.getElementById("ghToken").value="";
+    document.getElementById("ghRepo").value="";
+    updateSyncStatus("","","");
+  }
+});
+
+document.getElementById("syncBtn").addEventListener("click",async()=>{
+  if(!ghSync.isConnected){
+    alert("Сначала подключитесь к GitHub");
+    document.getElementById("settingsBtn").click();
+    return;
+  }
+  updateSyncStatus("Синхронизация...",null,"loading");
+  const remote=await ghSync.loadRemote();
+  if(remote){
+    tasks=remote.tasks;
+    maxDays=remote.maxDays||12;
+    nextId=Math.max(...tasks.map(t=>t.id),0)+1;
+    document.getElementById("maxDays").value=maxDays;
+    updateSyncStatus("✓ Данные загружены",null,"success");
+    setTimeout(()=>hideSyncStatus(),3000);
+    render();
+  }else{
+    updateSyncStatus("✗ Ошибка при загрузке данных",null,"error");
+  }
+});
+
+if(ghSync.isConnected){
+  document.getElementById("ghToken").value=ghSync.token;
+  document.getElementById("ghRepo").value=ghSync.repo;
+  document.getElementById("connectBtn").style.display="none";
+  document.getElementById("disconnectBtn").style.display="inline-flex";
+}
 
 fillDaySelect("nDay","");
 render();
